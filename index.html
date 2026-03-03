@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GrowTrack - 野菜生育管理</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap');
+        body { font-family: 'Noto Sans JP', sans-serif; background-color: #f0f4f0; }
+        .vegetable-card { transition: transform 0.2s; }
+        .vegetable-card:hover { transform: translateY(-4px); }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; z-index: 50; }
+        .modal.active { display: flex; }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <!-- Navigation -->
+    <nav class="bg-green-600 text-white shadow-lg p-4">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold flex items-center gap-2">
+                <i class="fas fa-seedling"></i> GrowTrack
+            </h1>
+            <button onclick="openModal('addModal')" class="bg-white text-green-600 px-4 py-2 rounded-full font-bold hover:bg-green-50 transition">
+                <i class="fas fa-plus"></i> 新規登録
+            </button>
+        </div>
+    </nav>
+
+    <main class="container mx-auto p-4 md:p-8">
+        <!-- Statistics Summary -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+            <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-green-500">
+                <p class="text-sm text-gray-500">栽培中</p>
+                <p id="stat-growing" class="text-2xl font-bold">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500">
+                <p class="text-sm text-gray-500">もうすぐ収穫</p>
+                <p id="stat-harvest" class="text-2xl font-bold">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-orange-500">
+                <p class="text-sm text-gray-500">記録数</p>
+                <p id="stat-logs" class="text-2xl font-bold">0</p>
+            </div>
+        </div>
+
+        <!-- Vegetable List -->
+        <div id="vegetableList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <!-- Cards will be injected here -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden text-center py-20">
+            <i class="fas fa-spa text-6xl text-gray-300 mb-4"></i>
+            <p class="text-gray-500">まだ登録されている野菜がありません。<br>右上のボタンから登録しましょう！</p>
+        </div>
+    </main>
+
+    <!-- Add Vegetable Modal -->
+    <div id="addModal" class="modal px-4">
+        <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <h2 class="text-xl font-bold mb-4">野菜を登録する</h2>
+            <form id="addForm" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">野菜の名前</label>
+                    <input type="text" id="vegName" required class="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-green-500 outline-none" placeholder="例: ミニトマト">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">種まき/苗植え日</label>
+                    <input type="date" id="plantDate" required class="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">収穫予定（日数後）</label>
+                    <input type="number" id="harvestDays" required class="w-full mt-1 p-2 border rounded-lg focus:ring-2 focus:ring-green-500 outline-none" placeholder="例: 60">
+                </div>
+                <div class="flex justify-end gap-2 pt-4">
+                    <button type="button" onclick="closeModal('addModal')" class="px-4 py-2 text-gray-500 hover:bg-gray-100 rounded-lg">キャンセル</button>
+                    <button type="submit" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">登録する</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Detail/Log Modal -->
+    <div id="detailModal" class="modal px-4">
+        <div class="bg-white rounded-2xl w-full max-w-2xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-start mb-6 border-b pb-4">
+                <div>
+                    <h2 id="detailTitle" class="text-2xl font-bold text-green-700">野菜の詳細</h2>
+                    <p id="detailSubtitle" class="text-gray-500 text-sm"></p>
+                </div>
+                <button onclick="closeModal('detailModal')" class="text-gray-400 hover:text-gray-600 text-xl"><i class="fas fa-times"></i></button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <div class="bg-green-50 p-4 rounded-xl">
+                    <h3 class="font-bold mb-2 flex items-center gap-2"><i class="fas fa-plus-circle text-green-600"></i> 生育ログを追加</h3>
+                    <form id="logForm" class="space-y-3">
+                        <input type="hidden" id="currentVegId">
+                        <input type="date" id="logDate" required class="w-full p-2 text-sm border rounded-lg">
+                        <textarea id="logText" required class="w-full p-2 text-sm border rounded-lg h-24" placeholder="今日の様子（水やり、芽が出たなど）"></textarea>
+                        <button type="submit" class="w-full py-2 bg-green-600 text-white rounded-lg text-sm font-bold hover:bg-green-700 transition">記録を保存</button>
+                    </form>
+                </div>
+                <div>
+                    <h3 class="font-bold mb-2 flex items-center gap-2"><i class="fas fa-history text-blue-600"></i> これまでの歩み</h3>
+                    <div id="logList" class="space-y-3 max-h-64 overflow-y-auto pr-2">
+                        <!-- Logs will be injected here -->
+                    </div>
+                </div>
+            </div>
+            
+            <div class="flex justify-between items-center pt-4 border-t">
+                <button id="deleteBtn" class="text-red-500 hover:text-red-700 text-sm font-medium flex items-center gap-1">
+                    <i class="fas fa-trash-alt"></i> この野菜を削除
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        let vegetables = JSON.parse(localStorage.getItem('growtrack_data')) || [];
+
+        // UI Elements
+        const vegetableList = document.getElementById('vegetableList');
+        const emptyState = document.getElementById('emptyState');
+        const addForm = document.getElementById('addForm');
+        const logForm = document.getElementById('logForm');
+
+        // Functions
+        function saveToStorage() {
+            localStorage.setItem('growtrack_data', JSON.stringify(vegetables));
+            render();
+        }
+
+        function openModal(id) {
+            document.getElementById(id).classList.add('active');
+            if(id === 'addModal') {
+                document.getElementById('plantDate').valueAsDate = new Date();
+            }
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('active');
+        }
+
+        function addVegetable(e) {
+            e.preventDefault();
+            const newVeg = {
+                id: Date.now().toString(),
+                name: document.getElementById('vegName').value,
+                plantDate: document.getElementById('plantDate').value,
+                harvestDays: parseInt(document.getElementById('harvestDays').value),
+                logs: []
+            };
+            vegetables.push(newVeg);
+            saveToStorage();
+            addForm.reset();
+            closeModal('addModal');
+        }
+
+        function addLog(e) {
+            e.preventDefault();
+            const id = document.getElementById('currentVegId').value;
+            const logDate = document.getElementById('logDate').value;
+            const logText = document.getElementById('logText').value;
+
+            const veg = vegetables.find(v => v.id === id);
+            if(veg) {
+                veg.logs.unshift({ date: logDate, text: logText, logId: Date.now() });
+                saveToStorage();
+                logForm.reset();
+                showDetail(id);
+            }
+        }
+
+        function deleteVegetable(id) {
+            if(confirm('本当にこの野菜のデータを削除しますか？')) {
+                vegetables = vegetables.filter(v => v.id !== id);
+                saveToStorage();
+                closeModal('detailModal');
+            }
+        }
+
+        function showDetail(id) {
+            const veg = vegetables.find(v => v.id === id);
+            if(!veg) return;
+
+            document.getElementById('currentVegId').value = id;
+            document.getElementById('detailTitle').innerText = veg.name;
+            document.getElementById('detailSubtitle').innerText = `栽培開始: ${veg.plantDate}`;
+            document.getElementById('logDate').valueAsDate = new Date();
+
+            const logList = document.getElementById('logList');
+            logList.innerHTML = veg.logs.length === 0 ? 
+                '<p class="text-gray-400 text-sm italic">まだログがありません</p>' : 
+                veg.logs.map(log => `
+                    <div class="bg-gray-50 p-3 rounded-lg border text-sm">
+                        <div class="font-bold text-gray-600 mb-1">${log.date}</div>
+                        <div class="text-gray-700">${log.text}</div>
+                    </div>
+                `).join('');
+
+            document.getElementById('deleteBtn').onclick = () => deleteVegetable(id);
+            openModal('detailModal');
+        }
+
+        function calculateStatus(veg) {
+            const start = new Date(veg.plantDate);
+            const today = new Date();
+            const diffTime = today - start;
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            const progress = Math.min(100, Math.max(0, (diffDays / veg.harvestDays) * 100));
+            
+            const harvestDate = new Date(start);
+            harvestDate.setDate(start.getDate() + veg.harvestDays);
+            
+            return {
+                daysPassed: diffDays,
+                progress: progress.toFixed(0),
+                harvestDate: harvestDate.toLocaleDateString(),
+                isReady: diffDays >= veg.harvestDays
+            };
+        }
+
+        function render() {
+            vegetableList.innerHTML = '';
+            
+            if(vegetables.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+            }
+
+            let growingCount = vegetables.length;
+            let nearHarvestCount = 0;
+            let totalLogs = 0;
+
+            vegetables.forEach(veg => {
+                const status = calculateStatus(veg);
+                totalLogs += veg.logs.length;
+                if(status.progress > 80) nearHarvestCount++;
+
+                const card = document.createElement('div');
+                card.className = 'vegetable-card bg-white rounded-2xl shadow-md overflow-hidden cursor-pointer border border-gray-100';
+                card.onclick = () => showDetail(veg.id);
+                
+                card.innerHTML = `
+                    <div class="p-5">
+                        <div class="flex justify-between items-start mb-4">
+                            <h3 class="text-xl font-bold text-gray-800">${veg.name}</h3>
+                            <span class="text-xs px-2 py-1 bg-green-100 text-green-700 rounded-full font-bold">
+                                DAY ${status.daysPassed}
+                            </span>
+                        </div>
+                        
+                        <div class="space-y-3">
+                            <div>
+                                <div class="flex justify-between text-xs text-gray-500 mb-1">
+                                    <span>成長度</span>
+                                    <span>${status.progress}%</span>
+                                </div>
+                                <div class="w-full bg-gray-100 rounded-full h-2">
+                                    <div class="bg-green-500 h-2 rounded-full" style="width: ${status.progress}%"></div>
+                                </div>
+                            </div>
+                            
+                            <div class="flex items-center gap-2 text-sm text-gray-600">
+                                <i class="far fa-calendar-check text-green-500"></i>
+                                <span>収穫予定: <b>${status.harvestDate}</b></span>
+                            </div>
+
+                            <div class="flex items-center gap-2 text-sm text-gray-600">
+                                <i class="fas fa-clipboard-list text-blue-400"></i>
+                                <span>ログ: ${veg.logs.length}件</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-50 p-3 text-center text-xs font-bold text-green-600 border-t border-gray-100">
+                        詳細とログを見る
+                    </div>
+                `;
+                vegetableList.appendChild(card);
+            });
+
+            // Update stats
+            document.getElementById('stat-growing').innerText = growingCount;
+            document.getElementById('stat-harvest').innerText = nearHarvestCount;
+            document.getElementById('stat-logs').innerText = totalLogs;
+        }
+
+        // Event Listeners
+        addForm.addEventListener('submit', addVegetable);
+        logForm.addEventListener('submit', addLog);
+
+        // Initial Render
+        render();
+
+    </script>
+</body>
+</html>
